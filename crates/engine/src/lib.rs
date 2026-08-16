@@ -1,10 +1,18 @@
 pub mod formats;
-
 #[cfg(test)]
 mod tests {
-    use super::formats::{FileType, detect_file_type};
+    use super::formats::{FileType, detect_file_type,detect_file_type_from_contents};
     use std::path::Path;
+    use std::fs;
 
+    #[test]
+    fn missing_file_returns_error() {
+        let path = Path::new("/definitely/not/a/real/file");
+
+        let result = detect_file_type_from_contents(path);
+
+        assert!(result.is_err());
+    }
     #[test]
     fn detects_jpeg_file() {
         let path = Path::new("photo.jpg");
@@ -65,5 +73,60 @@ mod tests {
         let result = detect_file_type(path);
 
         assert_eq!(result, None);
+    }
+    #[test]
+    fn detects_jpeg_from_file_contents() {
+        let path = std::env::temp_dir().join("rice-test.jpg");
+
+        let jpeg_header = [0xFF, 0xD8, 0xFF, 0xE0];
+
+        fs::write(&path, jpeg_header).unwrap();
+
+        let result = detect_file_type_from_contents(&path);
+
+        assert_eq!(result.unwrap(), Some(FileType::Jpeg));
+
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn detects_png_from_file_contents() {
+        let path = std::env::temp_dir().join("rice-test.png");
+
+        let png_header = [
+            0x89, 0x50, 0x4E, 0x47,
+            0x0D, 0x0A, 0x1A, 0x0A,
+        ];
+
+        fs::write(&path, png_header).unwrap();
+
+        let result = detect_file_type_from_contents(&path);
+
+        assert_eq!(result.unwrap(), Some(FileType::Png));
+
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn detects_pdf_from_file_contents() {
+        let path = std::env::temp_dir().join("rice-test.pdf");
+
+        fs::write(&path, b"%PDF-1.7").unwrap();
+
+        let result = detect_file_type_from_contents(&path);
+
+        assert_eq!(result.unwrap(), Some(FileType::Pdf));
+
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn unknown_file_contents_returns_none() {
+        let path = std::env::temp_dir().join("rice-test.unknown");
+
+        fs::write(&path, b"hello rice").unwrap();
+
+        let result = detect_file_type_from_contents(&path);
+
+        assert_eq!(result.unwrap(), None);
+
+        fs::remove_file(path).unwrap();
     }
 }
