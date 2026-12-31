@@ -10,3 +10,13 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+
+# Smallest binary first. opt-level = 3 writes PNG almost three times faster,
+# but adds roughly 300 KB.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

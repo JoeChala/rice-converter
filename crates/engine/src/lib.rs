@@ -1,9 +1,16 @@
+mod convert;
+mod error;
 pub mod formats;
+
+pub use convert::{ConvertOptions, convert};
+pub use error::Error;
+pub use formats::{FileType, detect_file_type, detect_file_type_from_contents};
+
 #[cfg(test)]
 mod tests {
-    use super::formats::{FileType, detect_file_type,detect_file_type_from_contents};
-    use std::path::Path;
+    use super::formats::{FileType, detect_file_type, detect_file_type_from_contents};
     use std::fs;
+    use std::path::Path;
 
     #[test]
     fn missing_file_returns_error() {
@@ -92,10 +99,7 @@ mod tests {
     fn detects_png_from_file_contents() {
         let path = std::env::temp_dir().join("rice-test.png");
 
-        let png_header = [
-            0x89, 0x50, 0x4E, 0x47,
-            0x0D, 0x0A, 0x1A, 0x0A,
-        ];
+        let png_header = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
         fs::write(&path, png_header).unwrap();
 
@@ -128,5 +132,23 @@ mod tests {
         assert_eq!(result.unwrap(), None);
 
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn detects_webp() {
+        assert_eq!(
+            detect_file_type(Path::new("photo.WebP")),
+            Some(FileType::WebP)
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file");
+        fs::write(&path, b"RIFF\x24\0\0\0WEBPVP8L").unwrap();
+        let result = detect_file_type_from_contents(&path);
+        assert_eq!(result.unwrap(), Some(FileType::WebP));
+
+        // WAV and AVI files start with RIFF too.
+        fs::write(&path, b"RIFF\x24\0\0\0WAVEfmt ").unwrap();
+        assert_eq!(detect_file_type_from_contents(&path).unwrap(), None);
     }
 }
