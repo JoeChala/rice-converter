@@ -1,586 +1,92 @@
-# RICE - Rust Is Converting Everything
+# RICE: Rust Is Converting Everything
 
-**RICE** is a fast, local-first file and media conversion tool written in Rust.
+RICE converts images on your own machine. It is one small command, about 1.1 MB on Linux, and it never uses the network.
 
-The goal of RICE is to provide a single, extensible conversion platform that can be used through both a **CLI** and a **desktop GUI**, supporting everything from simple image conversions to more complex document and ebook transformations.
-This is a long term project I have not properly decided when to stop development of this software. RICE is meant to be part of a Rust ecosystem I'm making for myself.
+It converts between **JPEG, PNG and WebP** in every direction, one file or a whole folder tree at a time. Documents, ebooks and more are planned in [ROADMAP.md](ROADMAP.md).
 
----
+## Install
 
-## Project Status
-
-RICE is currently in early development.
-
-The project is being built incrementally with a focus on:
-
-* Test-driven feature development
-* Clean modular architecture
-* Local/offline processing
-* Cross-platform support
-* Extensibility for new file formats and conversion engines
-
----
-
-## Planned Features
-
-### Image Conversion
-These will be the first features to be implemented.
-
-Planned formats:
-
-* [ ] JPEG → PNG
-* [ ] PNG → JPEG
-* [ ] WebP ↔ PNG/JPEG
-* [ ] BMP ↔ PNG/JPEG
-* [ ] TIFF support
-* [ ] GIF support
-* [ ] Image resizing
-* [ ] Image compression
-* [ ] Image quality controls
-* [ ] Metadata preservation
-* [ ] Batch image conversion
-
----
-
-### Document Conversion
-
-Planned conversions:
-
-* [ ] TXT → PDF
-* [ ] Markdown → PDF
-* [ ] HTML → PDF
-* [ ] DOCX → PDF
-* [ ] PDF → DOCX
-* [ ] PPTX → PDF
-* [ ] XLSX → PDF
-* [ ] Markdown ↔ DOCX
-* [ ] HTML ↔ DOCX
-
----
-
-### PDF
-Planned features:
-
-* [ ] PDF generation
-* [ ] PDF → images
-* [ ] Images → PDF
-* [ ] PDF → DOCX
-* [ ] PDF → TXT
-* [ ] PDF → HTML
-* [ ] PDF merging
-* [ ] PDF splitting
-* [ ] PDF page extraction
-* [ ] PDF compression
-* [ ] PDF metadata handling
-* [ ] PDF password/encryption support
-* [ ] OCR-enabled PDFs
-
----
-
-### Ebook Conversion
-Planned formats:
-
-* [ ] EPUB
-* [ ] MOBI
-* [ ] AZW/AZW3
-* [ ] PDF
-* [ ] HTML
-* [ ] TXT
-
-Planned conversions:
-
-* [ ] EPUB → PDF
-* [ ] PDF → EPUB
-* [ ] EPUB → MOBI
-* [ ] MOBI → EPUB
-* [ ] MOBI → PDF
-* [ ] EPUB → TXT
-* [ ] Ebook metadata extraction
-* [ ] Ebook metadata editing
-* [ ] Cover extraction
-* [ ] Chapter extraction
-
----
-
-# CLI
-
-RICE will provide a full command-line interface for fast and scriptable conversions.
-
-Example:
+You need [Rust](https://rustup.rs). From a copy of this repository:
 
 ```bash
-rice image photo.jpg photo.png
+cargo install --path crates/cli
 ```
 
-Planned commands:
+## Use
 
 ```bash
-rice image input.jpg output.png
+# One file, saved next to the original as photo.png
+rice convert photo.jpg --to png
 
-rice document report.docx report.pdf
+# Choose the name, or the JPEG quality
+rice convert photo.jpg --to png --output cover.png
+rice convert logo.png --to jpeg --quality 80
 
-rice ebook book.epub book.pdf
+# Several files, or a folder
+rice convert a.jpg b.jpg ./photos --to webp --output ./converted
 
-rice convert input.jpg --to png
-
-rice batch ./images --to webp
-
-rice info document.pdf
-
-rice formats
+# A folder and everything beneath it, keeping its layout
+rice convert ./albums --recursive --to webp --output ./converted
 ```
 
-Planned CLI features:
+| Option | What it does |
+| --- | --- |
+| `--to <TYPE>` | `jpeg`, `png` or `webp`. Required |
+| `-o`, `--output <PATH>` | A folder to save in, or a file name when converting one file. Missing folders are created |
+| `-r`, `--recursive` | Include subfolders. Links to folders are not followed |
+| `--force` | Replace output files that already exist |
+| `--quality <N>` | JPEG quality from 1 to 100. The default is 90 |
 
-* [ ] Single-file conversion
-* [ ] Batch conversion
-* [ ] Recursive directory conversion
-* [ ] Progress indicators
-* [ ] Conversion statistics
-* [ ] Verbose logging
-* [ ] Quiet mode
-* [ ] Configuration files
-* [ ] Format discovery
-* [ ] Automatic output naming
-* [ ] Overwrite protection
-* [ ] Dry-run mode
-* [ ] Shell completions
-* [ ] Pipeline support
-* [ ] Watch directories
+`--output` is read as a folder if it already is one, ends in `/` or has no extension.
 
----
+## What to expect
 
-# Desktop GUI
+- **Your originals are safe.** RICE never replaces the file it is reading, and replaces other files only with `--force`. A failed conversion leaves no partial file.
+- **Contents decide the type, not the name.** A PNG named `photo.jpg` is read as a PNG, with a warning.
+- **One bad file does not stop a batch.** Failures are listed at the end, and the exit code is then 1. Wrong arguments exit with 2.
+- **JPEG has no transparency,** so transparent areas become white.
+- **WebP output is lossless.** It usually makes a PNG smaller and a JPEG photo larger.
+- **Rotation and colour profiles are kept.** Other metadata, such as the date, camera and location, is not.
+- **Animated PNG and WebP files are refused,** because only one frame would survive.
 
-RICE will eventually provide a cross-platform desktop application though CLI will be the main focus.
+## Use it from Rust
 
----
+The `rice-engine` crate does the work and has no command-line code.
 
-# Batch Processing
+```rust
+use std::path::Path;
 
-RICE will be designed to handle multiple files efficiently.
+use rice_engine::{ConvertOptions, Error, convert};
 
-Example:
+fn main() -> Result<(), Error> {
+    // The output's extension chooses the type.
+    let options = ConvertOptions::default();
+    convert(Path::new("photo.jpg"), Path::new("photo.png"), &options)
+}
+```
+
+It also has `detect_file_type`, `detect_file_type_from_contents` and `FileType::can_convert_to`. Detection recognises PDF as well, though PDFs cannot be converted yet.
+
+The API may still change. Build settings are not inherited, so copy `[profile.release]` from [Cargo.toml](Cargo.toml) if you want a small app too.
+
+## Develop
+
+| Path | Contents |
+| --- | --- |
+| `crates/engine` | `rice-engine`: detection, conversion and errors |
+| `crates/cli` | `rice`: arguments, finding files and the summary |
+
+CI runs these four checks:
 
 ```bash
-rice batch ./photos --to webp
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+cargo build --workspace
 ```
 
-Planned features:
+Release builds favour a small app over speed. Use `cargo build --release` for real photos, because debug builds are many times slower.
 
-* [ ] Multiple input files
-* [ ] Directory traversal
-* [ ] Recursive processing
-* [ ] Parallel conversion
-* [ ] Job queues
-* [ ] Progress tracking
-* [ ] Failed-job handling
-* [ ] Retry support
-* [ ] Cancellation
-* [ ] Conversion summaries
+## License
 
-Example:
-
-```text
-Processing 150 files...
-
-[████████████████░░░░] 82%
-
-Completed: 123
-Failed:     2
-Remaining:  25
-```
-
----
-
-# File Detection
-
-RICE will use multiple methods to determine file types.
-
-Planned detection capabilities:
-
-* [x] File extension detection
-* [x] Magic-byte detection
-* [ ] MIME type detection
-* [ ] Extension/content mismatch detection
-* [ ] Corrupted file detection
-* [ ] Format validation
-
-For example:
-
-```text
-photo.jpg
-Extension: JPEG
-Content:   PNG
-
-Warning:
-File extension does not match detected file type.
-```
-
-This allows RICE to avoid blindly trusting file extensions.
-
----
-
-# Conversion Engine
-
-The core of RICE will be a reusable Rust conversion engine.
-
-
-APIs will be updated later
-
----
-
-# Converter Architecture
-
-Converters will be modular rather than putting every format into one large implementation.
-
-Conceptually:
-
-```text
-Converter
-├── ImageConverter
-│   ├── JPEG
-│   ├── PNG
-│   └── WebP
-│
-├── DocumentConverter
-│   ├── PDF
-│   ├── DOCX
-│   └── HTML
-│
-└── EbookConverter
-    ├── EPUB
-    ├── MOBI
-    └── AZW3
-```
-
-The goal is to make adding a new format possible without modifying unrelated converters.
-
----
-
-# OCR
-
-Long-term OCR capabilities:
-
-* [ ] Image → text
-* [ ] Scanned PDF → searchable PDF
-* [ ] PDF → text
-* [ ] OCR language selection
-* [ ] Batch OCR
-* [ ] OCR confidence reporting
-* [ ] Layout-aware text extraction
-
----
-
-# Metadata
-
-RICE will attempt to preserve metadata whenever the target format supports it.
-
-Potential metadata:
-
-* EXIF
-* IPTC
-* XMP
-* PDF metadata
-* Ebook metadata
-* Author
-* Title
-* Creation date
-* Copyright
-* Keywords
-
----
-
-# Configuration
-
-RICE will support user-configurable defaults.
-
-Potential configuration:
-
-```toml
-[conversion]
-overwrite = false
-preserve_metadata = true
-
-[images]
-quality = 90
-
-[output]
-directory = "~/Downloads"
-```
-
-Planned features:
-
-* [ ] Configuration file
-* [ ] Global defaults
-* [ ] Format-specific settings
-* [ ] Conversion presets
-* [ ] Environment variables
-* [ ] CLI overrides
-
----
-
-# Performance
-
-RICE is being built in Rust with performance and resource usage in mind.
-
-Planned optimizations:
-
-* [ ] Streaming file processing
-* [ ] Parallel conversions
-* [ ] Memory-efficient format detection
-* [ ] Zero-copy processing where practical
-* [ ] Efficient job scheduling
-* [ ] Hardware acceleration where beneficial
-* [ ] Large-file support
-
-A major design goal is to avoid loading unnecessarily large files entirely into memory when only a small portion of the file is required.
-
----
-
-# Cross-Platform Support
-
-Target platforms:
-
-* [ ] Linux
-* [ ] Windows
-
-The CLI should be usable independently of the GUI.
-
-The desktop GUI will use the same underlying Rust conversion engine.
-
----
-
-# Security
-
-Since RICE will process arbitrary user-provided files, security will be an important part of the architecture.
-
-Planned features:
-
-* [ ] Safe temporary-file handling
-* [ ] Path validation
-* [ ] Controlled external process execution
-* [ ] Resource limits
-* [ ] Malformed file handling
-* [ ] Safe cleanup of temporary files
-* [ ] No unnecessary network access
-
-RICE is intended to be **local-first and offline by default**.
-
----
-
-# Testing
-
-RICE will follow a test-driven development approach.
-
-Every significant feature should include tests.
-
-Testing will include:
-
-* [ ] Unit tests
-* [ ] Integration tests
-* [ ] Converter tests
-* [ ] File-format detection tests
-* [ ] Error handling tests
-* [ ] CLI tests
-* [ ] GUI integration tests
-* [ ] Regression tests
-* [ ] Large-file tests
-* [ ] Cross-platform testing
-
-The CI pipeline will automatically run:
-
-```bash
-cargo fmt
-cargo clippy
-cargo test
-cargo build
-```
-
----
-
-# Technology Stack
-
-## Core
-
-* **Rust**
-* Cargo
-* Cargo Workspaces
-
-## CLI
-
-* `clap`
-* `indicatif`
-* `tracing`
-
-## Conversion Engine
-
-* Rust standard library
-* `image`
-* format-specific Rust crates where appropriate
-
-## GUI
-
-* Tauri
-* Web-based frontend
-
-## Documents / eBooks
-
-Potential integrations:
-
-* Pandoc
-* LibreOffice
-
-## OCR
-
-Potential integration:
-
-* Tesseract
-
----
-
-# Project Structure
-
-The planned structure is approximately:
-
-```text
-rice-converter/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-│
-├── crates/
-│   ├── engine/
-│   │   └── src/
-│   │
-│   ├── cli/
-│   │   └── src/
-│   │
-│   └── gui/
-│       └── src/
-│
-├── docs/
-├── tests/
-├── Cargo.toml
-├── rust-toolchain.toml
-├── rustfmt.toml
-└── README.md
-```
-
-The architecture may evolve as new requirements are discovered.
-
----
-
-# Development Roadmap
-
-### Phase 1 — Foundation
-
-* [x] Rust workspace
-* [x] CLI crate
-* [x] Conversion engine crate
-* [x] Git repository
-* [x] CI
-* [x] File extension detection
-* [x] Basic magic-byte detection
-* [ ] Robust file detection
-* [ ] Error system
-
-### Phase 2 — Image Conversion
-
-* [ ] JPEG ↔ PNG
-* [ ] WebP support
-* [ ] BMP support
-* [ ] TIFF support
-* [ ] GIF support
-* [ ] Image resizing
-* [ ] Compression
-* [ ] Metadata
-
-### Phase 3 — CLI
-
-* [ ] `rice convert`
-* [ ] Batch conversion
-* [ ] Progress reporting
-* [ ] Configuration
-* [ ] Shell completions
-* [ ] Conversion history
-
-### Phase 4 — Documents
-
-* [ ] TXT
-* [ ] Markdown
-* [ ] HTML
-* [ ] PDF
-* [ ] DOCX
-* [ ] PPTX
-* [ ] XLSX
-* [ ] Pandoc integration
-* [ ] LibreOffice integration
-
-### Phase 5 — Desktop GUI
-
-* [ ] Tauri application
-* [ ] Drag and drop
-* [ ] Conversion queue
-* [ ] Progress tracking
-* [ ] Settings
-* [ ] Conversion history
-
-### Phase 6 — eBooks
-
-* [ ] EPUB
-* [ ] MOBI
-* [ ] AZW/AZW3
-* [ ] Ebook metadata
-* [ ] EPUB → PDF
-* [ ] MOBI → PDF
-* [ ] MOBI → EPUB
-
-### Phase 7 — Advanced Features
-
-* [ ] OCR
-* [ ] PDF manipulation
-* [ ] Advanced metadata handling
-* [ ] Performance optimizations
-* [ ] Sandboxing
-* [ ] Cross-platform releases
-
----
-
-# Design Principles
-
-RICE will follow a few core principles:
-
-### Local First
-
-Conversions should happen locally whenever possible.
-
-### Modular
-
-Adding a new converter should not require rewriting the engine.
-
-### Testable
-
-Every important feature should have automated tests.
-
-### Safe
-
-Malformed or untrusted files should not be allowed to crash the application or compromise the host system.
-
-### Performant
-
-Use Rust's strengths to handle large files and parallel workloads efficiently.
-
-### Simple
-
-Complexity should be introduced only when it solves a real problem.
-
-### Extensible
-
-The architecture should allow RICE to grow from a simple converter into a general-purpose conversion platform.
-
----
-
-# License
-
-License: MIT
+[MIT](LICENSE)
